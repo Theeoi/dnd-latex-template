@@ -1,0 +1,163 @@
+\ExplSyntaxOn
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+% Static printed sliders.
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+\regex_const:Nn \c__dnd_slider_integer_regex { \A \s* [+\-]? \d+ \s* \Z }
+
+\dim_new:N \l__dnd_slider_marker_radius_dim
+\dim_new:N \l__dnd_slider_tick_height_dim
+\dim_new:N \l__dnd_slider_track_width_dim
+\int_new:N \l__dnd_slider_raw_value_int
+\int_new:N \l__dnd_slider_value_int
+\tl_new:N \l__dnd_slider_description_tl
+
+\keys_define:nn { dnd / slider }
+  {
+    description .tl_set:N         = \l__dnd_slider_description_tl,
+    description .value_required:n = true,
+  }
+
+\msg_new:nnn { dnd } { slider / non_integer_value }
+  {
+    Invalid~slider~value~``#1''~passed~to~\noexpand\DndSlider:
+    ~slider~values~must~be~integers.
+  }
+
+\msg_new:nnn { dnd } { slider / value_below_range }
+  {
+    Slider~value~``#1''~passed~to~\noexpand\DndSlider~is~below~0,~using~0.
+  }
+
+\msg_new:nnn { dnd } { slider / value_above_range }
+  {
+    Slider~value~``#1''~passed~to~\noexpand\DndSlider~is~above~100,~using~100.
+  }
+
+\cs_new_protected:Npn \__dnd_slider_set_value:n #1
+  {
+    \regex_match:NnTF \c__dnd_slider_integer_regex {#1}
+      {
+        \int_set:Nn \l__dnd_slider_raw_value_int {#1}
+        \int_set_eq:NN \l__dnd_slider_value_int \l__dnd_slider_raw_value_int
+
+        \int_compare:nNnT { \l__dnd_slider_raw_value_int } < { 0 }
+          {
+            \msg_warning:nnn { dnd } { slider / value_below_range } {#1}
+            \int_zero:N \l__dnd_slider_value_int
+          }
+
+        \int_compare:nNnT { \l__dnd_slider_raw_value_int } > { 100 }
+          {
+            \msg_warning:nnn { dnd } { slider / value_above_range } {#1}
+            \int_set:Nn \l__dnd_slider_value_int {100}
+          }
+      }
+      {
+        \msg_error:nnn { dnd } { slider / non_integer_value } {#1}
+        \int_zero:N \l__dnd_slider_value_int
+      }
+  }
+
+\cs_new_protected:Npn \__dnd_slider_draw:
+  {
+    \dim_set:Nn \l__dnd_slider_marker_radius_dim { 3pt }
+    \dim_set:Nn \l__dnd_slider_tick_height_dim { 4pt }
+    \dim_set:Nn \l__dnd_slider_track_width_dim
+      { \linewidth - 2 \l__dnd_slider_marker_radius_dim }
+
+    \noindent
+    \begin {tikzpicture}
+      \path [use~as~bounding~box] (0pt, -4pt) rectangle (\linewidth, 4pt);
+      \draw [line~width = 1pt, black!55]
+        ( \l__dnd_slider_marker_radius_dim, 0pt )
+        --
+        ( \dim_eval:n { \linewidth - \l__dnd_slider_marker_radius_dim }, 0pt );
+      \int_step_inline:nnnn { 0 } { 20 } { 100 }
+        {
+          \draw [line~width = .6pt, black!55]
+            (
+              \dim_eval:n
+                {
+                  \l__dnd_slider_marker_radius_dim
+                  + \l__dnd_slider_track_width_dim * ##1 / 100
+                },
+              -\l__dnd_slider_tick_height_dim / 2
+            )
+            --
+            (
+              \dim_eval:n
+                {
+                  \l__dnd_slider_marker_radius_dim
+                  + \l__dnd_slider_track_width_dim * ##1 / 100
+                },
+              \l__dnd_slider_tick_height_dim / 2
+            );
+        }
+      \fill [black]
+        (
+          \dim_eval:n
+            {
+              \l__dnd_slider_marker_radius_dim
+              + \l__dnd_slider_track_width_dim * \l__dnd_slider_value_int / 100
+            },
+          0pt
+        )
+        circle [radius = \l__dnd_slider_marker_radius_dim];
+    \end {tikzpicture}
+  }
+
+\cs_new_protected:Npn \__dnd_slider_labels:nn #1#2
+  {
+    \noindent
+    \makebox [\linewidth]
+      {
+        \parbox [t] {.48\linewidth}
+          {
+            \DndFontTableBody
+            #1
+          }
+        \hfill
+        \parbox [t] {.48\linewidth}
+          {
+            \DndFontTableBody
+            \raggedleft
+            #2
+          }
+      }
+  }
+
+% Usage: \DndSlider[description={...}]{<title>}{<left label>}{<right label>}{<value>}
+\NewDocumentCommand { \DndSlider } { o m m m m }
+  {
+    \group_begin:
+      \tl_clear:N \l__dnd_slider_description_tl
+      \tl_if_novalue:nF {#1}
+        { \keys_set:nn { dnd / slider } {#1} }
+
+      \__dnd_slider_set_value:n {#5}
+
+      \par \vspace { 9pt plus 3pt minus 3pt } \noindent
+      \begin {minipage} {\linewidth}
+        {
+          \DndFontTableTitle
+          #2
+          \par
+        }
+        \tl_if_empty:NF \l__dnd_slider_description_tl
+          {
+            \vspace { 3pt }
+            {
+              \DndFontTableBody
+              \l__dnd_slider_description_tl
+              \par
+            }
+          }
+        \vspace { 7pt }
+        \__dnd_slider_draw:
+        \par \vspace { 3pt }
+        \__dnd_slider_labels:nn {#3} {#4}
+      \end {minipage}
+      \par \vspace { 9pt plus 3pt minus 3pt }
+    \group_end:
+  }
